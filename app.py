@@ -7,6 +7,7 @@ from routes.auth_routes import auth_bp
 from routes.food_routes import food_bp
 from routes.log_routes import log_bp
 from routes.barcode_routes import barcode_bp
+from routes.ai_routes import ai_bp
 
 load_dotenv()
 
@@ -20,6 +21,7 @@ app.register_blueprint(auth_bp, url_prefix="/api/auth")
 app.register_blueprint(food_bp, url_prefix="/api/food")
 app.register_blueprint(log_bp, url_prefix="/api/logs")
 app.register_blueprint(barcode_bp, url_prefix="/api/barcode")
+app.register_blueprint(ai_bp, url_prefix="/api/ai")
 
 
 @app.route("/")

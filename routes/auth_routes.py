@@ -26,6 +26,14 @@ def signup():
         "name": name,
         "email": email,
         "password_hash": generate_password_hash(password),
+        "profile": {
+            "age": None,
+            "height_cm": None,
+            "weight_kg": None,
+            "sex": None,  # "male" | "female"
+            "activity_level": None,  # sedentary|light|moderate|active|very_active
+            "goal_type": None,  # cut|maintain|bulk
+        },
         "goals": {
             "calories": 2800,
             "protein_g": 150,
@@ -42,6 +50,7 @@ def signup():
             "id": str(result.inserted_id),
             "name": name,
             "email": email,
+            "profile": user_doc["profile"],
             "goals": user_doc["goals"],
         }
     }), 201
@@ -65,6 +74,7 @@ def login():
             "id": str(user["_id"]),
             "name": user["name"],
             "email": user["email"],
+            "profile": user.get("profile", {}),
             "goals": user.get("goals", {}),
         }
     }), 200
@@ -82,7 +92,81 @@ def get_me(current_user_id):
         "id": str(user["_id"]),
         "name": user["name"],
         "email": user["email"],
+        "profile": user.get("profile", {}),
         "goals": user.get("goals", {}),
+    }), 200
+
+
+def calculate_goals(age, height_cm, weight_kg, sex, activity_level, goal_type):
+    """
+    Mifflin-St Jeor BMR -> TDEE -> goal-adjusted calories, with protein
+    prioritized (2g/kg) for gym-focused users, remaining split into carbs/fat.
+    """
+    if sex == "male":
+        bmr = 10 * weight_kg + 6.25 * height_cm - 5 * age + 5
+    else:
+        bmr = 10 * weight_kg + 6.25 * height_cm - 5 * age - 161
+
+    activity_multipliers = {
+        "sedentary": 1.2,
+        "light": 1.375,
+        "moderate": 1.55,
+        "active": 1.725,
+        "very_active": 1.9,
+    }
+    tdee = bmr * activity_multipliers.get(activity_level, 1.55)
+
+    if goal_type == "cut":
+        calories = tdee - 500
+    elif goal_type == "bulk":
+        calories = tdee + 300
+    else:
+        calories = tdee
+
+    protein_g = weight_kg * 2.0
+    fat_g = (calories * 0.25) / 9
+    remaining_cal = calories - (protein_g * 4) - (fat_g * 9)
+    carbs_g = max(remaining_cal / 4, 0)
+
+    return {
+        "calories": round(calories),
+        "protein_g": round(protein_g),
+        "carbs_g": round(carbs_g),
+        "fat_g": round(fat_g),
+    }
+
+
+@auth_bp.route("/profile", methods=["PUT"])
+@token_required
+def update_profile(current_user_id):
+    data = request.get_json(force=True)
+    db = get_db()
+
+    profile = {
+        "age": data.get("age"),
+        "height_cm": data.get("height_cm"),
+        "weight_kg": data.get("weight_kg"),
+        "sex": data.get("sex"),
+        "activity_level": data.get("activity_level"),
+        "goal_type": data.get("goal_type"),
+    }
+
+    update_fields = {f"profile.{k}": v for k, v in profile.items() if v is not None}
+
+    computed_goals = None
+    if all(profile.get(k) for k in ["age", "height_cm", "weight_kg", "sex", "activity_level", "goal_type"]):
+        computed_goals = calculate_goals(
+            profile["age"], profile["height_cm"], profile["weight_kg"],
+            profile["sex"], profile["activity_level"], profile["goal_type"]
+        )
+        update_fields.update({f"goals.{k}": v for k, v in computed_goals.items()})
+
+    db.users.update_one({"_id": ObjectId(current_user_id)}, {"$set": update_fields})
+
+    return jsonify({
+        "message": "Profile updated",
+        "profile": profile,
+        "goals": computed_goals,
     }), 200
 
 
