@@ -8,7 +8,7 @@ from utils.auth_utils import token_required
 
 ai_bp = Blueprint("ai_bp", __name__)
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
 
 PROMPT = """You are a nutrition estimation assistant. Look at this food photo and estimate its
 nutritional content. Respond with ONLY a raw JSON object (no markdown, no backticks, no explanation)
